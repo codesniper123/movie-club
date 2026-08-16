@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- NextAuth required models (standard shape for @next-auth/prisma-adapter) ---
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+
+  accounts    Account[]
+  sessions    Session[]
+  reviews     Review[]
+  addedMovies Movie[]
+
+  createdAt DateTime @default(now())
+}
+
+// --- App models ---
+
+model Movie {
+  id       String @id @default(cuid())
+  tmdbId   Int    @unique
+  mediaType String @default("movie") // "movie" | "tv"
+
+  title            String
+  posterPath       String?
+  backdropPath     String?
+  overview         String?
+  releaseYear      Int?
+  runtime          Int?
+  originalLanguage String? // ISO 639-1 code, e.g. "en"
+  genres           String? // comma-separated genre names
+  trailerKey       String? // YouTube video key
+  cast             String? @db.Text // JSON array: [{ name, character, profilePath }]
+  streamingJson    String? @db.Text // JSON: { region, flatrate: [...], rent: [...], buy: [...] }
+
+  importNotesJson  String? @db.Text // optional leftover notes from the spreadsheet import
+
+  addedById String?
+  addedBy   User?   @relation(fields: [addedById], references: [id], onDelete: SetNull)
+
+  reviews Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([originalLanguage])
+}
+
+model Review {
+  id      String @id @default(cuid())
+  rating  Int // 1-5
+  comment String @db.Text
+
+  movieId String
+  movie   Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([movieId, userId])
+}
